@@ -692,3 +692,82 @@ describe("ContentEdiorCanvas : Issue #4", () => {
     });
   });
 });
+
+describe("ContentEditorCanvas : Issue #47", () => {
+  it("renders the editor and properties sidebar as independent desktop scroll panes below the action bar", async () => {
+    await loadEditor();
+
+    const titleInput = screen.getByRole("textbox", { name: "Title" });
+    const sidebar = screen.getByRole("complementary", { name: "Content settings" });
+
+    // Title lives inside the writing scroll pane, separate from the sidebar <aside>.
+    const editorPane = titleInput.closest(".lg\\:overflow-y-auto") as HTMLElement | null;
+    expect(editorPane).not.toBeNull();
+    expect(editorPane).not.toBe(sidebar);
+    expect(editorPane?.contains(sidebar)).toBe(false);
+    expect(sidebar.contains(editorPane)).toBe(false);
+
+    // Both panes live as siblings inside the height-constrained two-column grid.
+    const grid = editorPane!.parentElement!;
+    expect(sidebar.parentElement).toBe(grid);
+    expect(grid.className).toContain("lg:min-h-0");
+    expect(grid.className).toContain("lg:flex-1");
+    expect(grid.className).toContain("lg:grid-rows-[minmax(0,1fr)]");
+    expect(grid.className).toContain("lg:overflow-hidden");
+
+    expect(editorPane!.className).toContain("lg:min-h-0");
+    expect(editorPane!.className).toContain("lg:overflow-y-auto");
+    expect(sidebar.className).toContain("lg:min-h-0");
+    expect(sidebar.className).toContain("lg:overflow-y-auto");
+
+    // The editor root constrains height on desktop while keeping the action bar pinned.
+    const root = grid.parentElement!;
+    expect(root.className).toContain("lg:h-full");
+    expect(root.className).toContain("lg:overflow-hidden");
+
+    const saveButton = screen.getByRole("button", { name: "Save draft" });
+    const actionBar = saveButton.closest(".sticky") as HTMLElement | null;
+    expect(actionBar).not.toBeNull();
+    expect(actionBar?.className).toContain("shrink-0");
+    expect(actionBar?.parentElement).toBe(root);
+
+    // Scrolling one pane leaves the other pane's scroll offset untouched.
+    editorPane!.scrollTop = 240;
+    expect(editorPane!.scrollTop).toBe(240);
+    expect(sidebar.scrollTop).toBe(0);
+
+    sidebar.scrollTop = 120;
+    expect(sidebar.scrollTop).toBe(120);
+    expect(editorPane!.scrollTop).toBe(240);
+  });
+
+  it("keeps recovery and status banners pinned above the independent scroll grid", async () => {
+    localStorage.setItem(
+      "atomity:content-recovery:p1",
+      JSON.stringify({
+        formatVersion: 1,
+        savedAt: Date.now(),
+        baseVersion: post().version,
+        form: {
+          type: "news",
+          title: "Recovered Title",
+          slug: "recovered-title",
+          excerpt: "",
+          content: { type: "doc", content: [{ type: "paragraph" }] },
+          fields: {},
+        },
+      }),
+    );
+
+    await loadEditor();
+
+    const recoveryText = await screen.findByText(/An unsaved recovery draft is available/);
+    const bannerWrapper = recoveryText.closest(".shrink-0") as HTMLElement | null;
+    const sidebar = screen.getByRole("complementary", { name: "Content settings" });
+    const grid = sidebar.parentElement!;
+
+    expect(bannerWrapper).not.toBeNull();
+    expect(grid.contains(bannerWrapper)).toBe(false);
+    expect(bannerWrapper?.parentElement).toBe(grid.parentElement);
+  });
+});
